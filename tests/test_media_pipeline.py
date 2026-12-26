@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from media_pipeline import prepare_visual, DemoMediaError
+from media_pipeline import prepare_visual, DemoMediaError, sample_offsets
 
 
 class MediaPipelineTests(unittest.TestCase):
@@ -17,6 +17,13 @@ class MediaPipelineTests(unittest.TestCase):
         self.image.write_bytes(b"synthetic image")
         self.video = Path(self.directory.name) / "video.mp4"
         self.video.write_bytes(b"synthetic video")
+
+    @staticmethod
+    def synthetic_ffmpeg(args, **kwargs):
+        if args[0] == "ffprobe":
+            return subprocess.CompletedProcess(args, 0, stdout=b"10.0\n")
+        Path(args[-1]).write_bytes(b"synthetic output")
+        return subprocess.CompletedProcess(args, 0, stdout=b"")
 
     def test_requires_opt_in_before_processing(self):
         with patch("media_pipeline.subprocess.run") as ffmpeg:
@@ -37,31 +44,43 @@ class MediaPipelineTests(unittest.TestCase):
                 self.assertEqual(kind, "uploaded image")
             ffmpeg.assert_not_called()
 
-    def test_video_frame_is_temporary_and_explicit(self):
-        def extract(args, **kwargs):
-            self.assertEqual(kwargs["timeout"], 20)
-            self.assertIn("-protocol_whitelist", args)
-            Path(args[-1]).write_bytes(b"synthetic extracted frame")
-
-        with patch("media_pipeline.subprocess.run", side_effect=extract):
+    def test_contact_sheet_is_temporary_and_explicit(self):
+        with patch("media_pipeline.subprocess.run", side_effect=self.synthetic_ffmpeg) as cmd:
             with prepare_visual(self.audio, video_path=self.video, demo_consent=True) as (path, kind):
                 self.assertTrue(Path(path).is_file())
-                self.assertEqual(kind, "first decoded video frame")
+                self.assertIn("3 sampled video frames", kind)
+                self.assertIn("0.0s, 4.5s, 8.0s", kind)
+                self.assertEqual(cmd.call_count, 5)  # probe, 3 frames, contact sheet
+                for call in cmd.call_args_list:
+                    self.assertLessEqual(call.kwargs["timeout"], 12)
             self.assertFalse(Path(path).exists())
 
     def test_bad_video_is_rejected(self):
-        with patch("media_pipeline.subprocess.run", side_effect=subprocess.TimeoutExpired("ffmpeg", 20)):
+        with patch("media_pipeline.subprocess.run", side_effect=subprocess.TimeoutExpired("ffmpeg", 8)):
             with self.assertRaises(DemoMediaError):
                 with prepare_visual(self.audio, video_path=self.video, demo_consent=True):
                     pass
 
-    def test_frame_is_deleted_after_provider_failure(self):
-        with patch("media_pipeline.subprocess.run", side_effect=lambda args, **kw: Path(args[-1]).write_bytes(b"x")):
+    def test_overlong_video_rejected_before_extraction(self):
+        with patch("media_pipeline.subprocess.run", return_value=subprocess.CompletedProcess([], 0, stdout=b"60.1")) as cmd:
+            with self.assertRaises(DemoMediaError):
+                with prepare_visual(self.audio, video_path=self.video, demo_consent=True):
+                    pass
+            self.assertEqual(cmd.call_count, 1)
+
+    def test_frames_deleted_after_provider_failure(self):
+        with patch("media_pipeline.subprocess.run", side_effect=self.synthetic_ffmpeg):
             try:
                 with prepare_visual(self.audio, video_path=self.video, demo_consent=True) as (path, _):
+                    dirname = Path(path).parent
+                    self.assertEqual(len(list(dirname.glob("*.jpg"))), 4)
                     raise RuntimeError("simulated provider failure")
             except RuntimeError:
-                self.assertFalse(Path(path).exists())
+                self.assertFalse(dirname.exists())
+
+    def test_offsets(self):
+        self.assertEqual(sample_offsets(0.3), (0.0,))
+        self.assertEqual(sample_offsets(10), (0.0, 4.5, 8.0))
 
 
 if __name__ == "__main__":

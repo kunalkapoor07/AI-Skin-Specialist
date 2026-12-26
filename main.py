@@ -459,7 +459,7 @@ def process_inputs(audio_filepath, image_filepath, video_filepath, demo_consent=
             patient_text = transcribe_patient_voice(audio_filepath)
             if not patient_text or not patient_text.strip():
                 raise DemoMediaError("No usable speech was detected.")
-            guidance = brain_of_the_doctor(patient_text=patient_text, image_filepath=visual)
+            guidance = brain_of_the_doctor(patient_text=patient_text, image_filepath=visual, visual_kind=kind)
             doctor_text = f"AI-generated informational demo based on {kind} only. Not a diagnosis. {guidance}"
             doctor_audio = convert_text_to_doctor_audio(doctor_text)
     except DemoMediaError as exc:
@@ -520,7 +520,7 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, 3600)) as iface:
                         label="I confirm this is synthetic or authorized demonstration media, not a real clinical consultation.",
                         value=False,
                     )
-                    gr.Markdown("Audio and a still image may be sent to Groq; generated text may be sent to Deepgram. Provider retention is not controlled by this demo.")
+                    gr.Markdown("Audio and a still image or sampled-frame contact sheet may be sent to Groq; generated text may be sent to Deepgram. Provider retention is not controlled by this demo.")
                     with gr.Column(elem_classes="ais-submit-wrap"):
                         analyze_button = gr.Button(
                             "Analyze Concern",
@@ -532,7 +532,7 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, 3600)) as iface:
                         """
                         <div class="ais-note">
                             <span class="ais-icon">info</span>
-                            <span>Choose one image or short video. For video, FFmpeg extracts only the first decoded frame; no complete video assessment is performed.</span>
+                            <span>Choose one still image or a video up to 60 seconds. The demo samples up to three still frames, not the full video.</span>
                         </div>
                         """
                     )

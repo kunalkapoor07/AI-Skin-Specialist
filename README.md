@@ -232,7 +232,7 @@ Open that URL in your browser.
 
 1. Record or upload a patient voice description.
 2. Upload either a still image or a short video (not both).
-3. For video, the app extracts only the first decoded frame using FFmpeg; it does not process the full video. Confirm the material is synthetic or authorized demonstration media before submitting.
+3. For video, the app samples up to three still frames (early, middle and late) using FFmpeg/FFprobe and combines them into one contact sheet. It does not review the full video, motion or medical progression. Confirm the material is synthetic or authorized demonstration media before submitting.
 4. Click `Analyze Concern`.
 5. Review the transcript, doctor guidance, and generated audio response.
 
@@ -316,7 +316,7 @@ Because this project includes `uv.lock`, prefer `uv sync` over `pip install -r r
 ## Development Notes
 
 - `main.py` currently imports `brain_of_the_doctor` from `brain_of_the_doctor_groq.py`.
-- `media_pipeline.py` validates consent, file presence and size; video-only input is converted to one still frame in a temporary directory, deleted when processing completes or fails. The vision model receives just the still image.
+- `media_pipeline.py` validates consent, file presence and size; video-only input (up to 60 seconds) is sampled into a contact sheet in a temporary directory, deleted when processing completes or fails. Very short clips use one frame. The vision model receives just the still image/contact sheet, never the video itself.
 - `brain_of_the_doctor.py` contains an alternate MiniMax/Anthropic-compatible path that can encode either image or video, but it is not the active import in `main.py`.
 - Generated audio is returned as bytes, not written to a common response file. Gradio manages its upload/output cache with hourly cleanup.
 - Gradio launches locally with sharing and debug disabled.
@@ -375,8 +375,8 @@ Check that `GROQ_API_KEY` is valid and that `GROQ_MODEL` supports image input. T
 
 - Keep `.env` private.
 - Do not commit real API keys.
-- Use only synthetic or explicitly authorized demonstration recordings and images. No clinical use. Audio and a still image can be transmitted to Groq; response text can be transmitted to Deepgram. Provider retention is outside this application’s control.
-- Limits: audio 20 MiB, still image 10 MiB, video 50 MiB; FFmpeg extraction timeout 20 seconds.
+- Use only synthetic or explicitly authorized demonstration recordings and images. No clinical use. Audio and a still image or sampled-frame contact sheet can be transmitted to Groq; response text can be transmitted to Deepgram. Provider retention is outside this application’s control.
+- Limits: audio 20 MiB, still image 10 MiB, video 50 MiB; maximum video duration 60 seconds; FFprobe timeout 8 seconds, each FFmpeg step timeout 12 seconds.
 - This repository includes sample media files for local testing, but production use should define a clear data retention and privacy policy.
 
 ## Medical Disclaimer
@@ -387,3 +387,12 @@ This app is an AI assistant for general skin care information. It cannot diagnos
 ## Offline tests
 
 Run `python -m unittest discover -s tests -v`. The tests use synthetic files and mocked FFmpeg; they do not validate medical accuracy or provider behavior.
+
+## Visual-sampling QA
+
+Sampled frame target offsets are 0%, 45% and 80% of the probed duration (one
+frame for clips shorter than one second). Each image is padded into a 320px
+square before combining, resulting in at most a 960×320 contact sheet. These
+target offsets are approximate, not exact frame timestamps. The model should
+not infer motion or unseen content. The frame extraction tests use invented
+media only and do not evaluate medical accuracy.
