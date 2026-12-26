@@ -1,6 +1,6 @@
 # AI Skin Specialist
 
-AI Skin Specialist is a Gradio-based consultation assistant that accepts a patient voice description plus a skin image or video, transcribes the patient audio, sends the visual/text context to an AI model, and returns both a written and spoken doctor-style response.
+AI Skin Specialist is a Gradio-based consultation assistant that accepts a patient voice description plus a skin image or video, transcribes the patient audio, sends the visual/text context to an AI model, and returns both a written and spoken informational AI response.
 
 The current app uses:
 
@@ -231,8 +231,8 @@ Open that URL in your browser.
 ## How to Use
 
 1. Record or upload a patient voice description.
-2. Upload a skin image. The current Groq implementation requires an image.
-3. Optionally upload a skin video. The current Groq implementation does not process video directly and uses the image as the visual reference.
+2. Upload either a still image or a short video (not both).
+3. For video, the app extracts only the first decoded frame using FFmpeg; it does not process the full video. Confirm the material is synthetic or authorized demonstration media before submitting.
 4. Click `Analyze Concern`.
 5. Review the transcript, doctor guidance, and generated audio response.
 
@@ -316,10 +316,10 @@ Because this project includes `uv.lock`, prefer `uv sync` over `pip install -r r
 ## Development Notes
 
 - `main.py` currently imports `brain_of_the_doctor` from `brain_of_the_doctor_groq.py`.
-- `brain_of_the_doctor_groq.py` requires an image input. If only a video is uploaded, the app validation passes, but Groq vision will raise an error because no image was provided.
+- `media_pipeline.py` validates consent, file presence and size; video-only input is converted to one still frame in a temporary directory, deleted when processing completes or fails. The vision model receives just the still image.
 - `brain_of_the_doctor.py` contains an alternate MiniMax/Anthropic-compatible path that can encode either image or video, but it is not the active import in `main.py`.
-- Generated audio is written to `doctor_response.mp3` by default.
-- Gradio launches with `debug=True` in `main.py`.
+- Generated audio is returned as bytes, not written to a common response file. Gradio manages its upload/output cache with hourly cleanup.
+- Gradio launches locally with sharing and debug disabled.
 
 ## Troubleshooting
 
@@ -375,9 +375,15 @@ Check that `GROQ_API_KEY` is valid and that `GROQ_MODEL` supports image input. T
 
 - Keep `.env` private.
 - Do not commit real API keys.
-- Be careful with patient images, videos, and audio files. Treat them as sensitive data.
+- Use only synthetic or explicitly authorized demonstration recordings and images. No clinical use. Audio and a still image can be transmitted to Groq; response text can be transmitted to Deepgram. Provider retention is outside this application’s control.
+- Limits: audio 20 MiB, still image 10 MiB, video 50 MiB; FFmpeg extraction timeout 20 seconds.
 - This repository includes sample media files for local testing, but production use should define a clear data retention and privacy policy.
 
 ## Medical Disclaimer
 
 This app is an AI assistant for general skin care information. It cannot diagnose disease, prescribe medication, or replace a medical professional. For severe symptoms, rapid spreading, fever, pain, bleeding, infection signs, or urgent concerns, contact a licensed clinician immediately.
+
+
+## Offline tests
+
+Run `python -m unittest discover -s tests -v`. The tests use synthetic files and mocked FFmpeg; they do not validate medical accuracy or provider behavior.

@@ -1,4 +1,3 @@
-from pathlib import Path
 
 import gradio as gr
 
@@ -6,6 +5,7 @@ import gradio as gr
 from brain_of_the_doctor_groq import brain_of_the_doctor
 from voice_of_the_doctor import convert_text_to_doctor_audio
 from voice_of_the_patient import transcribe_patient_voice
+from media_pipeline import prepare_visual, DemoMediaError
 
 
 APP_TITLE = "AI Skin Specialist"
@@ -453,36 +453,37 @@ CSS = """
 """
 
 
-def process_inputs(audio_filepath, image_filepath, video_filepath):
-    if not audio_filepath:
-        raise gr.Error("Please record or upload your voice description first.")
+def process_inputs(audio_filepath, image_filepath, video_filepath, demo_consent=False):
+    try:
+        with prepare_visual(audio_filepath, image_filepath, video_filepath, demo_consent=demo_consent) as (visual, kind):
+            patient_text = transcribe_patient_voice(audio_filepath)
+            if not patient_text or not patient_text.strip():
+                raise DemoMediaError("No usable speech was detected.")
+            guidance = brain_of_the_doctor(patient_text=patient_text, image_filepath=visual)
+            doctor_text = f"AI-generated informational demo based on {kind} only. Not a diagnosis. {guidance}"
+            doctor_audio = convert_text_to_doctor_audio(doctor_text)
+    except DemoMediaError as exc:
+        # Input validation messages are safe. Do not expose upstream payloads.
+        if exc.__cause__ is not None:
+            raise gr.Error("Unable to process the uploaded media. Check file format and FFmpeg.") from None
+        raise gr.Error(str(exc)) from None
+    except Exception:
+        raise gr.Error("The demo could not process the media or reach an AI provider. Please retry.") from None
+    return patient_text, doctor_text, doctor_audio
 
-    if not image_filepath and not video_filepath:
-        raise gr.Error("Please upload a skin image or video before analysis.")
 
-    patient_text = transcribe_patient_voice(audio_filepath)
-    doctor_text = brain_of_the_doctor(
-        patient_text=patient_text,
-        image_filepath=image_filepath,
-        video_filepath=video_filepath,
-    )
-    doctor_audio = convert_text_to_doctor_audio(doctor_text)
-
-    return patient_text, doctor_text, str(Path(doctor_audio))
-
-
-with gr.Blocks(title=APP_TITLE) as iface:
+with gr.Blocks(title=APP_TITLE, delete_cache=(3600, 3600)) as iface:
     with gr.Column(elem_classes="ais-shell"):
         gr.HTML(
             """
             <header class="ais-topbar">
                 <div class="ais-brand">
                     <h1>AI Skin Specialist</h1>
-                    <p>VOICE, IMAGE, AND VIDEO BASED SKIN CONSULTATION ASSISTANT</p>
+                    <p>INFORMATIONAL AI DEMO · VOICE AND STILL IMAGE</p>
                 </div>
                 <div class="ais-security">
                     <span class="ais-icon">security</span>
-                    <span>Privacy-first consultation</span>
+                    <span>Synthetic or authorized demo media only</span>
                 </div>
             </header>
             """
@@ -515,6 +516,11 @@ with gr.Blocks(title=APP_TITLE) as iface:
                         )
                         video_input = gr.Video(label="Skin Video", height=280)
 
+                    demo_consent = gr.Checkbox(
+                        label="I confirm this is synthetic or authorized demonstration media, not a real clinical consultation.",
+                        value=False,
+                    )
+                    gr.Markdown("Audio and a still image may be sent to Groq; generated text may be sent to Deepgram. Provider retention is not controlled by this demo.")
                     with gr.Column(elem_classes="ais-submit-wrap"):
                         analyze_button = gr.Button(
                             "Analyze Concern",
@@ -526,7 +532,7 @@ with gr.Blocks(title=APP_TITLE) as iface:
                         """
                         <div class="ais-note">
                             <span class="ais-icon">info</span>
-                            <span>For better assessment, include a short video showing the affected area from multiple angles and under good lighting.</span>
+                            <span>Choose one image or short video. For video, FFmpeg extracts only the first decoded frame; no complete video assessment is performed.</span>
                         </div>
                         """
                     )
@@ -536,7 +542,7 @@ with gr.Blocks(title=APP_TITLE) as iface:
                     """
                     <div class="ais-section-title">
                         <span class="ais-icon">smart_toy</span>
-                        <h2>Doctor Response</h2>
+                        <h2>AI Informational Response</h2>
                     </div>
                     """
                 )
@@ -562,14 +568,14 @@ with gr.Blocks(title=APP_TITLE) as iface:
                             elem_classes="ais-transcript",
                         )
                         response_output = gr.Textbox(
-                            label="Doctor's Guidance",
+                            label="AI informational guidance",
                             lines=9,
                             interactive=False,
                         )
                         audio_output = gr.Audio(
-                            label="Doctor Voice Response",
+                            label="AI-generated voice response",
                             type="filepath",
-                            autoplay=True,
+                            autoplay=False,
                             elem_classes="ais-audio",
                         )
 
@@ -586,17 +592,18 @@ with gr.Blocks(title=APP_TITLE) as iface:
             """
             <footer class="ais-footer">
                 <div><strong>AI Skin Specialist</strong><br/>Consult a licensed dermatologist for urgent or serious symptoms.</div>
-                <div>Privacy Policy · Terms of Service · Medical Disclaimer</div>
+                <div>Informational demo only · no clinical validation</div>
             </footer>
             """
         )
 
     analyze_button.click(
         fn=process_inputs,
-        inputs=[audio_input, image_input, video_input],
+        inputs=[audio_input, image_input, video_input, demo_consent],
         outputs=[transcript_output, response_output, audio_output],
     )
 
 
 if __name__ == "__main__":
-    iface.launch(debug=True, css=CSS, theme=gr.themes.Base())
+    iface.launch(debug=False, share=False, css=CSS, theme=gr.themes.Base())
+

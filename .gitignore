@@ -1,0 +1,10 @@
+.env
+.env.*
+!sample.env
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.mp3
+*.wav
+*.mp4
