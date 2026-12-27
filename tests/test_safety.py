@@ -1,0 +1,64 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image, ImageFilter
+
+from evaluation.score import CASES, score_descriptions, score_guidance
+from guidance import parse_guidance
+from photo import photo_problems
+from safety import check_description, check_guidance
+
+SAMPLE = Path(__file__).resolve().parents[1] / "docs" / "sample.jpg"
+
+
+class Cases(unittest.TestCase):
+    def test_every_written_case(self):
+        for name in ("descriptions", "later_descriptions"):
+            result = score_descriptions(CASES[name])
+            self.assertEqual((result["too low"], result["too high"]), ([], []), name)
+        self.assertEqual(score_guidance(CASES["guidance"])["wrong"], [])
+
+    def test_denied_signs_do_not_count(self):
+        self.assertEqual(check_description("No fever. I am not having trouble breathing.")[0], "none")
+
+    def test_a_denial_does_not_hide_a_later_sign(self):
+        self.assertEqual(check_description("No fever, but my tongue is swollen.")[0], "emergency")
+
+
+class ModelOutput(unittest.TestCase):
+    def test_unsafe_sentences_are_held_back_and_counted(self):
+        reply = parse_guidance(json.dumps({
+            "visible": ["A red, dry area.", "This looks like psoriasis."],
+            "general_care": ["Avoid scratching.", "Use a steroid cream."], "ask_clinician": ["What could cause this?"]}))
+        self.assertEqual((reply.visible, reply.general_care, reply.held_back), (["A red, dry area."], ["Avoid scratching."], 2))
+
+    def test_other_shapes_are_rejected(self):
+        for text in (None, "", "Here is my advice", "[]", '{"visible": "red"}', '{"visible": [1]}'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                parse_guidance(text)
+
+    def test_curly_apostrophes_are_checked_too(self):
+        self.assertEqual(check_guidance("You\u2019re suffering from eczema."), ["diagnosis"])
+
+
+class Photos(unittest.TestCase):
+    def problems(self, image):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "photo.png"
+            image.save(path)
+            return " ".join(photo_problems(path))
+
+    def test_each_problem_is_named(self):
+        with Image.open(SAMPLE) as source:
+            photo = source.convert("RGB")
+        self.assertEqual(self.problems(photo), "")
+        self.assertIn("blurred", self.problems(photo.filter(ImageFilter.GaussianBlur(9))))
+        self.assertIn("dark", self.problems(photo.point(lambda v: v // 5)))
+        self.assertIn("bright", self.problems(photo.point(lambda v: 225 + v // 9)))
+        self.assertIn("small", self.problems(photo.resize((300, 225))))
+
+
+if __name__ == "__main__":
+    unittest.main()
