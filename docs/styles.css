@@ -41,3 +41,7 @@ ul { padding-left: 1.2rem; margin: 0; }
 footer { color: var(--soft); padding: 1.5rem 0 3rem; font-size: .9375rem; }
 @media (max-width: 520px) { .pair, dl { grid-template-columns: 1fr; } dl { gap: 0; } dd { margin-bottom: .75rem; } }
 @media print { header, footer, .progress, .buttons, .about, .private, #example-ai, h1, .lead { display: none !important; } .advice { border: 1px solid; background: none !important; color: #000 !important; } }
+details { margin-top: 1.5rem; } summary { cursor: pointer; padding: .6rem 0; } details p { color: var(--soft); margin-top: .75rem; }
+.photos { display: flex; flex-wrap: wrap; gap: 1rem; } figure { margin: 0; flex: 0 1 18rem; } figcaption { color: var(--soft); font-size: .9375rem; }
+#reminder .buttons { margin: .5rem 0 1rem; } #reminder input { width: auto; margin: 0; }
+@media print { #reminder { display: none; } }

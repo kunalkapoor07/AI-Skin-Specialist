@@ -65,6 +65,12 @@ async function setPhoto(file) {
 }
 $("photo").addEventListener("change", () => { isSample = false; setPhoto($("photo").files[0]); });
 
+let earlierUrl = null;
+$("earlier").addEventListener("change", () => {
+  if (earlierUrl) URL.revokeObjectURL(earlierUrl);
+  earlierUrl = $("earlier").files[0] ? URL.createObjectURL($("earlier").files[0]) : null;
+});
+
 /* ---------- Summary ---------- */
 const FIELDS = [["where", "Where"], ["since", "Started"], ["words", "In my words"], ["tried", "Tried or changed"]];
 $("step-2").addEventListener("submit", (event) => {
@@ -76,19 +82,35 @@ $("step-2").addEventListener("submit", (event) => {
   $("advice").replaceChildren(adviceBox(result.level, signs));
   $("summary").replaceChildren(el("dl", {}, ...FIELDS.filter(([id]) => $(id).value.trim())
     .flatMap(([id, label]) => [el("dt", {}, label), el("dd", {}, $(id).value.trim())])));
-  if (photoUrl) $("summary").append(el("img", { src: photoUrl, alt: $("photo-view").alt }));
+  const photos = [[earlierUrl, "Your earlier photo", $("earlier-date").value.trim() || "Earlier"], [photoUrl, $("photo-view").alt, "Now"]].filter(([url]) => url);
+  $("summary").append(el("div", { class: "photos" }, ...photos.map(([src, alt, caption]) =>
+    el("figure", {}, el("img", { src, alt }), el("figcaption", {}, caption)))));
+  $("reminder").hidden = !["none", "soon"].includes(result.level);
   $("example-ai").hidden = !isSample || result.level === "emergency";
   show(2);
 });
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  el("a", { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 $("save").addEventListener("click", () => {
   const [heading, words] = RULES.advice[result.level];
   const lines = [`Skin concern summary, ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`, ""];
   FIELDS.filter(([id]) => $(id).value.trim()).forEach(([id, label]) => lines.push(`${label}: ${$(id).value.trim()}`));
   lines.push("", `Urgency check: ${heading}. ${words}`, ...result.signs.map((id) => `- ${SIGNS[id].label}`), "", "Questions to ask",
     ...[...$("ask").children].map((li) => `- ${li.textContent}`), "", RULES.notice);
-  const url = URL.createObjectURL(new Blob([`${lines.join("\n")}\n`], { type: "text/plain" }));
-  el("a", { href: url, download: "skin-concern-summary.txt" }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  download("skin-concern-summary.txt", `${lines.join("\n")}\n`, "text/plain");
+});
+const isoDate = (date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+function daysFromNow(days) { const date = new Date(); date.setDate(date.getDate() + days); return isoDate(date); }
+$("remind-date").min = daysFromNow(1);
+$("remind").addEventListener("click", () => {
+  if (!$("remind-date").value || !$("remind-date").reportValidity()) return;
+  const stamp = `${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}`;
+  download("reminder.ics", ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Skin Concern Helper//EN", "BEGIN:VEVENT",
+    `UID:${stamp}@skin-concern-helper`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${$("remind-date").value.replaceAll("-", "")}`,
+    "SUMMARY:Check again and take a new photo", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n"), "text/calendar");
 });
 $("print").addEventListener("click", () => window.print());
 
@@ -96,6 +118,9 @@ function reset() {
   $("step-1").reset(); $("step-2").reset(); $("stop").replaceChildren();
   isSample = false;
   setPhoto(null);
+  if (earlierUrl) URL.revokeObjectURL(earlierUrl);
+  earlierUrl = null;
+  $("remind-date").value = daysFromNow(14);
 }
 $("again").addEventListener("click", () => { reset(); show(0); });
 document.querySelectorAll(".back").forEach((button) => button.addEventListener("click", () => show(steps.findIndex((s) => !s.hidden) - 1)));
@@ -117,4 +142,5 @@ $("sample").addEventListener("click", () => {
   };
   image.src = "sample.jpg";
 });
+$("remind-date").value = daysFromNow(14);
 show(0, false);

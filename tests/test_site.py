@@ -6,7 +6,7 @@ from PIL import Image, ImageFilter
 from playwright.sync_api import sync_playwright
 
 import build_site
-from evaluation.score import CASES
+from evaluation.score import CASES, NHS
 from safety import check_description
 
 
@@ -38,6 +38,7 @@ class Site(unittest.TestCase):
 
     def test_checks_match_python(self):
         texts = [text for name in ("descriptions", "later_descriptions") for _, text in CASES[name]]
+        texts += [case[1] for group in NHS.values() for case in group["cases"]]
         theirs = self.page.evaluate("texts => texts.map(t => { const r = checkDescription(t); return [r.level, r.signs]; })", texts)
         self.assertEqual(theirs, [list(check_description(text)) for text in texts])
 
@@ -62,6 +63,34 @@ class Site(unittest.TestCase):
         with self.page.expect_download() as download:
             self.page.click("#save")
         self.assertIn("Inside of the left elbow", Path(download.value.path()).read_text(encoding="utf-8"))
+
+    def test_reminder_is_a_calendar_file(self):
+        self.page.click("#sample")
+        self.page.click("#step-2 .primary")
+        self.page.fill("#remind-date", "2030-05-04")
+        with self.page.expect_download() as download:
+            self.page.click("#remind")
+        text = Path(download.value.path()).read_bytes().decode()
+        self.assertIn("DTSTART;VALUE=DATE:20300504\r\n", text)
+        self.assertNotIn("elbow", text)  # calendars are often shared
+
+    def test_no_reminder_when_it_cannot_wait(self):
+        self.page.click("#next")
+        self.page.fill("#words", "The skin is hot, swollen and full of pus")
+        self.page.click("#step-2 .primary")
+        self.assertFalse(self.page.locator("#reminder").is_visible())
+
+    def test_earlier_photo_is_shown_beside_the_new_one(self):
+        self.page.click("#next")
+        self.page.fill("#words", "A dry patch")
+        self.page.click("#step-2 summary")
+        for field in ("#photo", "#earlier"):
+            self.page.set_input_files(field, str(build_site.DOCS / "sample.jpg"))
+        self.page.fill("#earlier-date", "2 May")
+        self.page.wait_for_function("document.querySelector('#photo-view').hidden === false")
+        self.page.click("#step-2 .primary")
+        self.assertEqual(self.page.locator("#summary figure").count(), 2)
+        self.assertIn("2 May", self.page.locator("#summary").inner_text())
 
     def test_photo_check(self):
         import tempfile

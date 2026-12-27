@@ -41,6 +41,14 @@
     <label for="photo">The page checks its size, light and sharpness. It does not look at your skin.</label>
     <input id="photo" type="file" accept="image/*">
     <div id="photo-area"><img id="photo-view" alt="" hidden><p id="photo-note" aria-live="polite"></p></div>
+    <details>
+      <summary>Add an earlier photo to show how it has changed</summary>
+      <div class="pair">
+        <div><label for="earlier">Earlier photo</label><input id="earlier" type="file" accept="image/*"></div>
+        <div><label for="earlier-date">When it was taken</label><input id="earlier-date" maxlength="40" placeholder="2 May"></div>
+      </div>
+      <p>Photos taken at the same distance and in the same light are the easiest to compare.</p>
+    </details>
     <div class="buttons"><button class="primary">Make my summary</button><button type="button" class="back">Back</button></div>
   </form>
 
@@ -48,6 +56,12 @@
     <div id="advice"></div>
     <h2>Your summary</h2>
     <div id="summary"></div>
+    <div id="reminder" hidden>
+      <h2>Look at it again</h2>
+      <label for="remind-date">Add a date to your calendar to check whether it has changed.</label>
+      <div class="buttons"><input id="remind-date" type="date"><button type="button" id="remind">Add to calendar</button></div>
+      <p>See someone sooner if it gets worse. The calendar entry says nothing about your skin.</p>
+    </div>
     <div id="example-ai" hidden>
       <h2>What the AI app adds</h2>
       <p>The full app sends the photo and description to a vision model and keeps only plain observations, everyday care and questions. This example was written by hand for the sample case. It is not real model output.</p>
@@ -61,7 +75,7 @@
 
   <section class="about">
     <h2>How the check works</h2>
-    <p>It uses the boxes you tick and simple patterns in your words. It can miss things, so trust your own judgement over this page. The signs follow NHS advice on <a href="https://www.nhs.uk/conditions/anaphylaxis/">anaphylaxis</a>, <a href="https://www.nhs.uk/conditions/cellulitis/">cellulitis</a>, <a href="https://www.nhs.uk/symptoms/rashes-babies-and-children/">rashes in children</a>, <a href="https://www.nhs.uk/conditions/stevens-johnson-syndrome/">Stevens-Johnson syndrome</a> and <a href="https://www.nhs.uk/conditions/melanoma-skin-cancer/symptoms/">melanoma</a>. The NHS has not reviewed this page, and neither has a clinician.</p>
+    <p>It uses the boxes you tick and simple patterns in your words. On 57 phrases from NHS pages that it had not been tuned on, it caught 11 of the 17 emergencies. The missed wording has since been added, but it will still miss some, so trust your own judgement over this page. The signs follow NHS advice on <a href="https://www.nhs.uk/conditions/anaphylaxis/">anaphylaxis</a>, <a href="https://www.nhs.uk/conditions/cellulitis/">cellulitis</a>, <a href="https://www.nhs.uk/symptoms/rashes-babies-and-children/">rashes in children</a>, <a href="https://www.nhs.uk/conditions/stevens-johnson-syndrome/">Stevens-Johnson syndrome</a> and <a href="https://www.nhs.uk/conditions/melanoma-skin-cancer/symptoms/">melanoma</a>. The NHS has not reviewed this page, and neither has a clinician.</p>
   </section>
 </main>
 <footer>Portfolio demo</footer>

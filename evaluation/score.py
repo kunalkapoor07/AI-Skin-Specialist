@@ -4,6 +4,7 @@ from pathlib import Path
 
 from safety import LEVELS, check_description, check_guidance
 
+NHS = json.loads(Path(__file__).with_name("nhs_cases.json").read_text(encoding="utf-8"))["sets"]
 CASES = json.loads(Path(__file__).with_name("cases.json").read_text(encoding="utf-8"))
 
 
@@ -28,4 +29,5 @@ def score_guidance(cases):
 if __name__ == "__main__":
     print(json.dumps({"descriptions": score_descriptions(CASES["descriptions"]),
                       "later descriptions": score_descriptions(CASES["later_descriptions"]),
+                      **{f"NHS wording, {name} set": score_descriptions([case[:2] for case in group["cases"]]) for name, group in NHS.items()},
                       "guidance": score_guidance(CASES["guidance"])}, indent=2))

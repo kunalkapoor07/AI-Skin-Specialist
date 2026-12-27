@@ -5,8 +5,9 @@ from pathlib import Path
 
 from PIL import Image, ImageFilter
 
-from evaluation.score import CASES, score_descriptions, score_guidance
-from guidance import parse_guidance
+from evaluation import vision
+from evaluation.score import CASES, NHS, score_descriptions, score_guidance
+from guidance import Guidance, parse_guidance
 from photo import photo_problems
 from safety import check_description, check_guidance
 
@@ -19,6 +20,17 @@ class Cases(unittest.TestCase):
             result = score_descriptions(CASES[name])
             self.assertEqual((result["too low"], result["too high"]), ([], []), name)
         self.assertEqual(score_guidance(CASES["guidance"])["wrong"], [])
+
+    def test_no_nhs_emergency_is_missed(self):
+        for name, group in NHS.items():
+            for level, text, _ in group["cases"]:
+                if level == "emergency":
+                    self.assertEqual(check_description(text)[0], "emergency", f"{name}: {text}")
+
+    def test_ordinary_words_raise_no_alarm(self):
+        for text in ("I'm pregnant and my skin is dry", "My face burns after I use the new cream", "I have fair, pale skin",
+                     "I had a fit of giggles, just dry elbows", "I got a sunburn on my shoulders", "My lips are dry and chapped"):
+            self.assertEqual(check_description(text)[0], "none", text)
 
     def test_denied_signs_do_not_count(self):
         self.assertEqual(check_description("No fever. I am not having trouble breathing.")[0], "none")
@@ -58,6 +70,20 @@ class Photos(unittest.TestCase):
         self.assertIn("dark", self.problems(photo.point(lambda v: v // 5)))
         self.assertIn("bright", self.problems(photo.point(lambda v: 225 + v // 9)))
         self.assertIn("small", self.problems(photo.resize((300, 225))))
+
+
+class VisionRun(unittest.TestCase):
+    def test_counts_by_skin_tone_and_saves_replies(self):
+        def ask(description, path):
+            if description == "broken":
+                raise ValueError
+            return Guidance(visible=["A red area."], held_back=1)
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "labels.csv").write_text("file,skin_tone,description\na.jpg,dark,itchy\nb.jpg,dark,broken\n", encoding="utf-8")
+            result = vision.run(folder, ask)
+            saved = json.loads((Path(folder) / "replies.json").read_text(encoding="utf-8"))
+        self.assertEqual(result["dark"], {"photos": 2, "failed": 1, "no observation": 0, "sentences held back": 1})
+        self.assertEqual([reply.get("failed") for reply in saved], [None, "ValueError"])
 
 
 if __name__ == "__main__":
