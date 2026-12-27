@@ -1,4 +1,4 @@
-"""Bounded visual sampling for the synthetic informational demo."""
+"""Check media limits and turn a short video into one sheet of still frames."""
 from contextlib import contextmanager
 import math
 from pathlib import Path
@@ -79,20 +79,19 @@ def _sample_contact_sheet(video: Path, directory: Path):
 
 
 @contextmanager
-def prepare_visual(audio_path, image_path=None, video_path=None, *, demo_consent=False):
+def prepare_visual(audio_path=None, image_path=None, video_path=None, *, demo_consent=False):
     """Yield a single still image/contact sheet, never a full video assessment."""
     if not demo_consent:
-        raise DemoMediaError("Confirm that the inputs are synthetic or authorized demo media.")
-    if not audio_path:
-        raise DemoMediaError("Please upload or record a voice description.")
-    _validate_file(audio_path, MAX_AUDIO_BYTES, "Audio")
+        raise DemoMediaError("Confirm that you may share this photo or video.")
+    if audio_path:
+        _validate_file(audio_path, MAX_AUDIO_BYTES, "Audio")
     if image_path and video_path:
-        raise DemoMediaError("Choose one skin image or one short video, not both.")
+        raise DemoMediaError("Choose one photo or one short video, not both.")
     if image_path:
         yield str(_validate_file(image_path, MAX_IMAGE_BYTES, "Image")), "uploaded image"
         return
     if not video_path:
-        raise DemoMediaError("Please upload a skin image or a short video.")
+        raise DemoMediaError("Add a photo or a short video.")
     video = _validate_file(video_path, MAX_VIDEO_BYTES, "Video")
     with TemporaryDirectory(prefix="skin_demo_") as directory:
         try:
