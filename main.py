@@ -1,609 +1,158 @@
+"""Skin Concern Helper: a guided screen that checks for urgent signs before anything else."""
+from datetime import date
+from pathlib import Path
+from tempfile import mkdtemp
 
 import gradio as gr
 
-#from brain_of_the_doctor import brain_of_the_doctor
-from brain_of_the_doctor_groq import brain_of_the_doctor
-from voice_of_the_doctor import convert_text_to_doctor_audio
-from voice_of_the_patient import transcribe_patient_voice
-from media_pipeline import prepare_visual, DemoMediaError
+from guidance import get_guidance
+from media_pipeline import DemoMediaError, prepare_visual
+from photo import photo_problems
+from safety import LEVELS, RULES, SIGNS, check_description
+from speech import read_aloud, transcribe
+
+TITLE = "Skin Concern Helper"
+NOTICE = RULES["notice"]
+ADVICE = RULES["advice"]
+LABELS = {sign["label"]: sign["id"] for sign in RULES["signs"]}
+EMERGENCY = [sign["label"] for sign in RULES["signs"] if sign["level"] == "emergency"]
+OTHER = [sign["label"] for sign in RULES["signs"] if sign["level"] != "emergency"]
 
 
-APP_TITLE = "AI Skin Specialist"
-
-CSS = """
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap');
-
-:root {
-    --ais-bg: #f7f9fb;
-    --ais-surface: #ffffff;
-    --ais-surface-low: #f2f4f6;
-    --ais-surface-container: #eceef0;
-    --ais-border: #c6c6cd;
-    --ais-border-strong: #76777d;
-    --ais-text: #191c1e;
-    --ais-muted: #45464d;
-    --ais-primary: #0051d5;
-    --ais-primary-soft: #dbe1ff;
-    --ais-primary-active: #316bf3;
-    --ais-danger: #ba1a1a;
-    --ais-danger-soft: #ffdad6;
-    --ais-radius: 16px;
-    --body-background-fill: #f7f9fb;
-    --body-text-color: #191c1e;
-    --background-fill-primary: #ffffff;
-    --background-fill-secondary: #f2f4f6;
-    --block-background-fill: #ffffff;
-    --block-border-color: #c6c6cd;
-    --block-info-text-color: #45464d;
-    --block-label-background-fill: #ffffff;
-    --block-label-border-color: #c6c6cd;
-    --block-label-text-color: #45464d;
-    --input-background-fill: #ffffff;
-    --input-background-fill-focus: #ffffff;
-    --input-border-color: #c6c6cd;
-    --input-border-color-focus: #316bf3;
-    --input-placeholder-color: #76777d;
-    --button-primary-background-fill: #316bf3;
-    --button-primary-background-fill-hover: #0051d5;
-    --button-primary-text-color: #fefcff;
-    color-scheme: light;
-}
-
-.gradio-container {
-    background: var(--ais-bg) !important;
-    color: var(--ais-text) !important;
-    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif !important;
-}
-
-.gradio-container,
-.gradio-container * {
-    color-scheme: light !important;
-}
-
-.ais-shell {
-    max-width: 1280px;
-    margin: 0 auto;
-    padding: 28px 40px 40px;
-}
-
-.ais-topbar {
-    align-items: center;
-    background: var(--ais-surface);
-    border: 1px solid var(--ais-border);
-    border-radius: 20px;
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 32px;
-    padding: 20px 24px;
-}
-
-.ais-brand h1 {
-    color: var(--ais-text);
-    font-size: 24px;
-    font-weight: 650;
-    letter-spacing: -0.01em;
-    line-height: 32px;
-    margin: 0;
-}
-
-.ais-brand p,
-.ais-footer,
-.ais-note,
-.ais-panel-copy {
-    color: var(--ais-muted);
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    line-height: 16px;
-    margin: 4px 0 0;
-}
-
-.ais-security {
-    align-items: center;
-    color: var(--ais-muted);
-    display: flex;
-    font-size: 12px;
-    font-weight: 600;
-    gap: 10px;
-}
-
-.ais-security span:not(.ais-icon),
-.ais-empty strong,
-.ais-panel-copy {
-    color: var(--ais-muted) !important;
-}
-
-.ais-empty strong {
-    color: var(--ais-text) !important;
-    display: block;
-    font-size: 18px;
-    font-weight: 650;
-    line-height: 28px;
-    margin-bottom: 6px;
-}
-
-.ais-icon {
-    color: var(--ais-primary);
-    font-family: 'Material Symbols Outlined';
-    font-size: 22px;
-    font-variation-settings: 'FILL' 0, 'wght' 450, 'GRAD' 0, 'opsz' 24;
-    line-height: 1;
-}
-
-.ais-grid {
-    align-items: start;
-    display: grid;
-    gap: 24px;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-}
-
-.ais-section-title {
-    align-items: center;
-    display: flex;
-    gap: 8px;
-    margin: 0 0 14px;
-}
-
-.ais-section-title h2 {
-    color: var(--ais-text);
-    font-size: 24px;
-    font-weight: 650;
-    line-height: 32px;
-    margin: 0;
-}
-
-.ais-card {
-    background: var(--ais-surface);
-    border: 1px solid var(--ais-border);
-    border-radius: var(--ais-radius);
-    box-shadow: 0 12px 34px rgba(19, 27, 46, 0.06);
-    padding: 20px;
-}
-
-.ais-input-card {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-}
-
-.ais-field-label {
-    color: var(--ais-muted);
-    display: block;
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: 0.01em;
-    margin-bottom: 12px;
-}
-
-.ais-media-row {
-    display: grid;
-    gap: 16px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.ais-submit-wrap .gr-button-primary {
-    background: var(--ais-primary-active) !important;
-    border: 0 !important;
-    border-radius: 16px !important;
-    box-shadow: 0 10px 24px rgba(0, 81, 213, 0.18) !important;
-    color: #fefcff !important;
-    font-size: 18px !important;
-    font-weight: 650 !important;
-    min-height: 64px !important;
-}
-
-.ais-submit-wrap .gr-button-primary:hover {
-    background: var(--ais-primary) !important;
-}
-
-.ais-note {
-    align-items: flex-start;
-    background: rgba(219, 225, 255, 0.55);
-    border-radius: 12px;
-    color: #003ea8 !important;
-    display: flex;
-    gap: 8px;
-    padding: 14px 16px;
-}
-
-.ais-note span:not(.ais-icon) {
-    color: #003ea8 !important;
-    font-weight: 650 !important;
-}
-
-.ais-note .ais-icon {
-    color: #0051d5 !important;
-}
-
-.ais-response-card {
-    min-height: 590px;
-}
-
-.ais-empty {
-    align-items: center;
-    color: var(--ais-muted);
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    justify-content: center;
-    min-height: 170px;
-    text-align: center;
-}
-
-.ais-empty .ais-icon {
-    align-items: center;
-    background: var(--ais-surface-low);
-    border-radius: 999px;
-    color: var(--ais-border-strong);
-    display: inline-flex;
-    font-size: 42px;
-    height: 88px;
-    justify-content: center;
-    width: 88px;
-}
-
-.ais-output-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-}
-
-.ais-output-stack .gradio-textbox textarea {
-    background: var(--ais-surface-low) !important;
-    border: 0 !important;
-    color: var(--ais-text) !important;
-    font-size: 16px !important;
-    line-height: 24px !important;
-}
-
-.ais-transcript textarea {
-    color: var(--ais-muted) !important;
-    font-style: italic;
-}
-
-.ais-audio {
-    border-top: 1px solid var(--ais-border);
-    padding-top: 18px;
-}
-
-.ais-footer {
-    align-items: center;
-    background: var(--ais-surface-low);
-    border: 1px solid var(--ais-border);
-    border-radius: 16px;
-    display: flex;
-    justify-content: space-between;
-    margin-top: 32px;
-    padding: 16px 20px;
-}
-
-.ais-footer strong {
-    color: var(--ais-text);
-}
-
-.ais-card .wrap,
-.ais-card .block,
-.ais-card .form,
-.ais-card .gradio-container,
-.ais-card .gradio-row {
-    background: transparent !important;
-    border: 0 !important;
-    box-shadow: none !important;
-}
-
-.ais-card .gradio-audio,
-.ais-card .gradio-image,
-.ais-card .gradio-video,
-.ais-card .gradio-textbox {
-    background: transparent !important;
-    border: 0 !important;
-    color: var(--ais-text) !important;
-}
-
-.ais-card .gradio-audio > div,
-.ais-card .gradio-image > div,
-.ais-card .gradio-video > div,
-.ais-card .gradio-textbox > div {
-    background: var(--ais-surface-low) !important;
-    border: 1px solid var(--ais-border) !important;
-    border-radius: 12px !important;
-    color: var(--ais-text) !important;
-}
-
-.ais-card .gradio-audio [class*="container"],
-.ais-card .gradio-image [class*="container"],
-.ais-card .gradio-video [class*="container"],
-.ais-card .gradio-textbox [class*="container"],
-.ais-card .gradio-audio [class*="wrap"],
-.ais-card .gradio-image [class*="wrap"],
-.ais-card .gradio-video [class*="wrap"],
-.ais-card .gradio-textbox [class*="wrap"] {
-    background: var(--ais-surface-low) !important;
-    border-color: var(--ais-border) !important;
-    color: var(--ais-text) !important;
-}
-
-.ais-card .gradio-audio button,
-.ais-card .gradio-image button,
-.ais-card .gradio-video button,
-.ais-card .gradio-textbox button {
-    color: var(--ais-primary) !important;
-}
-
-.ais-card [data-testid="block-label"],
-.ais-card div[class*="block-label"],
-.ais-card label[class*="container"] {
-    background: var(--ais-surface) !important;
-    border-color: var(--ais-border) !important;
-    color: var(--ais-muted) !important;
-}
-
-.ais-card [data-testid="block-label"] *,
-.ais-card div[class*="block-label"] *,
-.ais-card label[class*="container"] * {
-    color: var(--ais-muted) !important;
-}
-
-.ais-card label span,
-.ais-output-stack label span {
-    color: var(--ais-muted) !important;
-    font-size: 12px !important;
-    font-weight: 700 !important;
-    letter-spacing: 0.05em !important;
-    text-transform: uppercase !important;
-}
-
-.ais-card input,
-.ais-card textarea,
-.ais-card select,
-.ais-card .upload-container,
-.ais-card .file-preview,
-.ais-card .input-container,
-.ais-card .dropzone,
-.ais-card .empty,
-.ais-card .icon-wrap,
-.ais-card video,
-.ais-card img {
-    background: var(--ais-surface-low) !important;
-    border-color: var(--ais-border) !important;
-    color: var(--ais-text) !important;
-    border-radius: 12px !important;
-}
-
-.ais-card input:disabled,
-.ais-card textarea:disabled,
-.ais-card [aria-disabled="true"],
-.ais-card .disabled {
-    background: var(--ais-surface-low) !important;
-    color: var(--ais-text) !important;
-    opacity: 1 !important;
-    -webkit-text-fill-color: var(--ais-text) !important;
-}
-
-.ais-card .upload-container,
-.ais-card .dropzone {
-    min-height: 220px !important;
-}
-
-.ais-card .gradio-audio .upload-container,
-.ais-card .gradio-audio .dropzone {
-    min-height: 120px !important;
-}
-
-.ais-media-row .gradio-image,
-.ais-media-row .gradio-video,
-.ais-media-row .gradio-image > div,
-.ais-media-row .gradio-video > div,
-.ais-media-row .gradio-image [class*="container"],
-.ais-media-row .gradio-video [class*="container"],
-.ais-media-row .gradio-image [class*="wrap"],
-.ais-media-row .gradio-video [class*="wrap"] {
-    min-height: 280px !important;
-    overflow: visible !important;
-}
-
-.ais-media-row .gradio-image .upload-container,
-.ais-media-row .gradio-video .upload-container,
-.ais-media-row .gradio-image .dropzone,
-.ais-media-row .gradio-video .dropzone {
-    height: 210px !important;
-    min-height: 210px !important;
-}
-
-.ais-media-row .gradio-image button,
-.ais-media-row .gradio-video button {
-    min-height: 36px !important;
-}
-
-.ais-card .upload-container *,
-.ais-card .file-preview *,
-.ais-card .input-container *,
-.ais-card .dropzone *,
-.ais-card .empty * {
-    color: var(--ais-text) !important;
-}
-
-.ais-card ::placeholder {
-    color: var(--ais-border-strong) !important;
-}
-
-@media (max-width: 900px) {
-    .ais-shell {
-        padding: 20px;
-    }
-
-    .ais-topbar,
-    .ais-footer {
-        align-items: flex-start;
-        flex-direction: column;
-        gap: 14px;
-    }
-
-    .ais-grid,
-    .ais-media-row {
-        grid-template-columns: 1fr;
-    }
-
-    .ais-section-title h2 {
-        font-size: 22px;
-        line-height: 30px;
-    }
-}
-"""
+def advice_text(level, signs=()):
+    heading, words = ADVICE[level]
+    lines = [f"## {heading}", words]
+    if signs:
+        lines.append("Because of: " + "; ".join(SIGNS[name]["label"].lower() for name in signs) + ".")
+    return "\n\n".join(lines)
 
 
-def process_inputs(audio_filepath, image_filepath, video_filepath, demo_consent=False):
+def check_signs(emergency, other):
+    """Step 1. An emergency sign ends the visit here, before any photo or AI."""
+    if emergency:
+        return gr.Walkthrough(selected=1), gr.Markdown(advice_text("emergency", [LABELS[x] for x in emergency]), visible=True), other
+    return gr.Walkthrough(selected=2), gr.Markdown(visible=False), other
+
+
+def check_photo(path):
+    if not path:
+        return ""
     try:
-        with prepare_visual(audio_filepath, image_filepath, video_filepath, demo_consent=demo_consent) as (visual, kind):
-            patient_text = transcribe_patient_voice(audio_filepath)
-            if not patient_text or not patient_text.strip():
-                raise DemoMediaError("No usable speech was detected.")
-            guidance = brain_of_the_doctor(patient_text=patient_text, image_filepath=visual, visual_kind=kind)
-            doctor_text = f"AI-generated informational demo based on {kind} only. Not a diagnosis. {guidance}"
-            doctor_audio = convert_text_to_doctor_audio(doctor_text)
-    except DemoMediaError as exc:
-        # Input validation messages are safe. Do not expose upstream payloads.
-        if exc.__cause__ is not None:
-            raise gr.Error("Unable to process the uploaded media. Check file format and FFmpeg.") from None
-        raise gr.Error(str(exc)) from None
+        problems = photo_problems(path)
+    except OSError:
+        return "This photo could not be opened. Try a JPEG or PNG file."
+    return "\n\n".join(problems) or "The photo looks clear enough to use."
+
+
+def summary_text(description, level, signs, guidance=None):
+    heading, words = ADVICE[level]
+    parts = [f"Skin concern summary, {date.today():%d %B %Y}", "", "In my words", description, "", "Urgency check",
+             f"{heading}. {words}", *(f"- {SIGNS[name]['label']}" for name in signs)]
+    if guidance:
+        for title, items in (("Visible in the picture (AI)", guidance.visible), ("General care (AI)", guidance.general_care),
+                             ("Questions to ask (AI)", guidance.ask_clinician)):
+            if items:
+                parts += ["", title, *(f"- {item}" for item in items)]
+    return "\n".join([*parts, "", NOTICE]) + "\n"
+
+
+def result_text(description, level, signs, guidance=None):
+    parts = [advice_text(level, signs)]
+    if guidance:
+        for title, items in (("What the AI could see", guidance.visible), ("General care", guidance.general_care),
+                             ("Questions to ask a clinician", guidance.ask_clinician)):
+            if items:
+                parts.append(f"### {title}\n\n" + "\n".join(f"- {item}" for item in items))
+        if guidance.held_back:
+            parts.append(f"{guidance.held_back} AI {'sentence was' if guidance.held_back == 1 else 'sentences were'} "
+                         "left out because it named a condition, a medicine, or said care was not needed.")
+    parts.append(f"### What you said\n\n{escape_markdown(description)}")
+    parts.append(NOTICE)
+    return "\n\n".join(parts)
+
+
+def escape_markdown(text):
+    return "".join(f"\\{letter}" if letter in "\\`*_{}[]()<>#+-.!|~$" else letter for letter in text)
+
+
+def process(text, audio, image, video, consent, ticked):
+    """Step 2. The urgency check runs first, and an emergency never reaches the vision model."""
+    typed = (text or "").strip()
+    level, signs = check_description(typed)
+    if level == "emergency":  # said before asking for a photo or permission
+        return finish(typed, level, signs)
+    try:
+        with prepare_visual(audio, image, video, demo_consent=consent) as (visual, kind):
+            description = " ".join(filter(None, (typed, transcribe(audio).strip() if audio else "")))
+            if not description:
+                raise DemoMediaError("Type or record a short description first.")
+            level, signs = check_description(description)
+            chosen = [LABELS[label] for label in ticked or []]
+            signs = list(dict.fromkeys([*chosen, *signs]))
+            level = max([level, *(SIGNS[name]["level"] for name in chosen)], key=LEVELS.index)
+            guidance = None if level == "emergency" else get_guidance(description, visual, visual_kind=kind)
+    except DemoMediaError as error:
+        # These messages are written for the reader. Anything else could expose provider details.
+        raise gr.Error(str(error)) from None
     except Exception:
-        raise gr.Error("The demo could not process the media or reach an AI provider. Please retry.") from None
-    return patient_text, doctor_text, doctor_audio
+        raise gr.Error("The photo could not be processed or the AI provider could not be reached. "
+                       "If you are worried, contact a clinician instead of waiting.") from None
+    return finish(description, level, signs, guidance)
 
 
-with gr.Blocks(title=APP_TITLE, delete_cache=(3600, 3600)) as iface:
-    with gr.Column(elem_classes="ais-shell"):
-        gr.HTML(
-            """
-            <header class="ais-topbar">
-                <div class="ais-brand">
-                    <h1>AI Skin Specialist</h1>
-                    <p>INFORMATIONAL AI DEMO · VOICE AND STILL IMAGE</p>
-                </div>
-                <div class="ais-security">
-                    <span class="ais-icon">security</span>
-                    <span>Synthetic or authorized demo media only</span>
-                </div>
-            </header>
-            """
-        )
+def finish(description, level, signs, guidance=None):
+    audio_reply = None
+    if guidance:
+        try:
+            audio_reply = read_aloud(". ".join([ADVICE[level][0], ADVICE[level][1], *guidance.general_care, NOTICE]))
+        except Exception:  # speech is an extra, so the written result is still shown
+            audio_reply = None
+    path = Path(mkdtemp(prefix="skin_summary_")) / "skin-concern-summary.txt"
+    path.write_text(summary_text(description, level, signs, guidance), encoding="utf-8")
+    return (gr.Walkthrough(selected=3), result_text(description, level, signs, guidance),
+            gr.Audio(audio_reply, visible=bool(audio_reply)), str(path))
 
-        with gr.Row(elem_classes="ais-grid"):
-            with gr.Column(scale=5):
-                gr.HTML(
-                    """
-                    <div class="ais-section-title">
-                        <span class="ais-icon">clinical_notes</span>
-                        <h2>Patient Input</h2>
-                    </div>
-                    """
-                )
 
-                with gr.Column(elem_classes="ais-card ais-input-card"):
-                    gr.HTML('<span class="ais-field-label">Describe your skin concern</span>')
-                    audio_input = gr.Audio(
-                        sources=["microphone", "upload"],
-                        type="filepath",
-                        label="Patient Voice",
-                    )
+with gr.Blocks(title=TITLE, delete_cache=(3600, 3600)) as iface:
+    gr.Markdown(f"# {TITLE}\n\n{NOTICE}")
+    ticked_state = gr.State([])
+    with gr.Walkthrough(selected=1) as steps:
+        with gr.Step("Urgent signs", id=1):
+            emergency_input = gr.CheckboxGroup(EMERGENCY, label="Do you have any of these now?")
+            other_input = gr.CheckboxGroup(OTHER, label="Or any of these?")
+            stop_message = gr.Markdown(visible=False)
+            next_button = gr.Button("None of the first list, continue", variant="primary")
+        with gr.Step("Description and photo", id=2):
+            with gr.Row():
+                with gr.Column():
+                    text_input = gr.Textbox(label="Describe your concern", lines=5, max_length=2000,
+                                            placeholder="Where it is, when it started, how it feels, and what has changed.")
+                    audio_input = gr.Audio(sources=["microphone", "upload"], type="filepath", label="Or say it (optional)")
+                with gr.Column(), gr.Tabs():
+                    with gr.Tab("Photo"):
+                        image_input = gr.Image(type="filepath", label="Photo", height=280)
+                        photo_note = gr.Markdown()
+                    with gr.Tab("Short video"):
+                        video_input = gr.Video(label="Video, up to 60 seconds", height=280)
+                        gr.Markdown("Up to three still frames are used, not the whole video.")
+            consent_input = gr.Checkbox(label="This is my own photo or I have permission to share it.")
+            gr.Markdown("Groq receives your recording, description and photo. If spoken results are set up, Deepgram receives the result text. "
+                        "This app cannot control how long they keep it.")
+            submit_button = gr.Button("Get information", variant="primary")
+        with gr.Step("Result", id=3):
+            result_output = gr.Markdown()
+            audio_output = gr.Audio(label="Listen", type="filepath", visible=False)
+            file_output = gr.DownloadButton("Download a summary for your appointment")
+            again_button = gr.Button("Start again")
 
-                    with gr.Row(elem_classes="ais-media-row"):
-                        image_input = gr.Image(
-                            type="filepath",
-                            label="Skin Image",
-                            height=280,
-                        )
-                        video_input = gr.Video(label="Skin Video", height=280)
-
-                    demo_consent = gr.Checkbox(
-                        label="I confirm this is synthetic or authorized demonstration media, not a real clinical consultation.",
-                        value=False,
-                    )
-                    gr.Markdown("Audio and a still image or sampled-frame contact sheet may be sent to Groq; generated text may be sent to Deepgram. Provider retention is not controlled by this demo.")
-                    with gr.Column(elem_classes="ais-submit-wrap"):
-                        analyze_button = gr.Button(
-                            "Analyze Concern",
-                            variant="primary",
-                            size="lg",
-                        )
-
-                    gr.HTML(
-                        """
-                        <div class="ais-note">
-                            <span class="ais-icon">info</span>
-                            <span>Choose one still image or a video up to 60 seconds. The demo samples up to three still frames, not the full video.</span>
-                        </div>
-                        """
-                    )
-
-            with gr.Column(scale=7):
-                gr.HTML(
-                    """
-                    <div class="ais-section-title">
-                        <span class="ais-icon">smart_toy</span>
-                        <h2>AI Informational Response</h2>
-                    </div>
-                    """
-                )
-
-                with gr.Column(elem_classes="ais-card ais-response-card"):
-                    gr.HTML(
-                        """
-                        <div class="ais-empty">
-                            <span class="ais-icon">pending_actions</span>
-                            <div>
-                                <strong>Ready for Analysis</strong>
-                                <p class="ais-panel-copy">Your consultation summary, transcript, and guidance will appear below after analysis.</p>
-                            </div>
-                        </div>
-                        """
-                    )
-
-                    with gr.Column(elem_classes="ais-output-stack"):
-                        transcript_output = gr.Textbox(
-                            label="Your Speech Transcript",
-                            lines=4,
-                            interactive=False,
-                            elem_classes="ais-transcript",
-                        )
-                        response_output = gr.Textbox(
-                            label="AI informational guidance",
-                            lines=9,
-                            interactive=False,
-                        )
-                        audio_output = gr.Audio(
-                            label="AI-generated voice response",
-                            type="filepath",
-                            autoplay=False,
-                            elem_classes="ais-audio",
-                        )
-
-                gr.HTML(
-                    """
-                    <div class="ais-security" style="justify-content:center; margin-top:16px;">
-                        <span class="ais-icon">verified</span>
-                        <span>AI guidance is informational and not a medical diagnosis</span>
-                    </div>
-                    """
-                )
-
-        gr.HTML(
-            """
-            <footer class="ais-footer">
-                <div><strong>AI Skin Specialist</strong><br/>Consult a licensed dermatologist for urgent or serious symptoms.</div>
-                <div>Informational demo only · no clinical validation</div>
-            </footer>
-            """
-        )
-
-    analyze_button.click(
-        fn=process_inputs,
-        inputs=[audio_input, image_input, video_input, demo_consent],
-        outputs=[transcript_output, response_output, audio_output],
-    )
+    next_button.click(check_signs, [emergency_input, other_input], [steps, stop_message, ticked_state])
+    image_input.change(check_photo, image_input, photo_note)
+    submit_button.click(process, [text_input, audio_input, image_input, video_input, consent_input, ticked_state],
+                        [steps, result_output, audio_output, file_output])
+    again_button.click(lambda: (gr.Walkthrough(selected=1), [], [], "", None, None, None, False, "", "", None),
+                       outputs=[steps, emergency_input, other_input, text_input, audio_input, image_input, video_input,
+                                consent_input, photo_note, result_output, audio_output])
 
 
 if __name__ == "__main__":
-    iface.launch(debug=False, share=False, css=CSS, theme=gr.themes.Base())
-
+    iface.launch(debug=False, share=False, theme=gr.themes.Soft(primary_hue="teal"))
