@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 import build_site
 from evaluation.score import CASES, NHS
-from safety import check_description
+from safety import RULES, check_description
 
 
 class Site(unittest.TestCase):
@@ -47,6 +47,13 @@ class Site(unittest.TestCase):
         self.page.click("#next")
         self.assertIn("Get emergency help now", self.page.locator("#stop").inner_text())
         self.assertFalse(self.page.locator("#step-2").is_visible())
+
+    def test_every_sign_can_be_ticked_and_injuries_are_grouped(self):
+        self.assertEqual(self.page.locator("#step-1 input").count(), len(RULES["signs"]))
+        self.assertEqual(self.page.locator("#signs-injury input").count(), sum(s.get("group") == "injury" for s in RULES["signs"]))
+        self.page.check("#sign-wound")
+        self.page.click("#next")
+        self.assertIn("Get emergency help now", self.page.locator("#stop").inner_text())
 
     def test_emergency_words_are_caught_later(self):
         self.page.click("#next")

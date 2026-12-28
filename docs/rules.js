@@ -54,7 +54,8 @@ const RULES = {
     "(?:stays?|remains?|still)\\b.{0,40}\\b(?:glass|tumbler)",
     "(?:purple|bruise.?like|blood)\\W+(?:\\w+\\W+){0,1}(?:patch\\w*|spots?|dots?|rash|blotch\\w*)",
     "bleeding under the skin|(?:rash|spots|dots)\\b.{0,20}\\blooks? like (?:tiny |small )?bruis\\w*",
-    "\\brash\\b.{0,30}(?:not|n't) (?:go away|disappear|fade|vanish)\\b.{0,15}\\bpress\\w*"
+    "\\brash\\b.{0,30}(?:not|n't) (?:go away|disappear|fade|vanish)\\b.{0,15}\\bpress\\w*",
+    "\\b(?:black|purple|grey|gray)\\b.{0,30}\\b(?:blotch\\w*|blister\\w*|patch\\w*)\\b.{0,40}\\b(?:cut|wound|swollen|red)\\b"
    ]
   },
   {
@@ -105,16 +106,81 @@ const RULES = {
    "find": [
     "(?:hot|swollen|swelling)\\b.{0,80}\\b(?:high temperature|high fever|fever|shiver\\w*|shaking|heart(?:beat)? (?:is )?(?:racing|fast|pounding)|racing heart|fast heart\\w*)",
     "(?:high temperature|high fever|fever|shiver\\w*|racing heart|fast heart\\w*)\\b.{0,80}\\b(?:hot|swollen|swelling)",
-    "(?:hot|swollen|swelling)\\b.{0,80}\\b(?:very unwell|really unwell|very ill|vomit\\w*)"
+    "(?:hot|swollen|swelling)\\b.{0,80}\\b(?:very unwell|really unwell|very ill|vomit\\w*)",
+    "\\b(?:much |far |a lot )?more painful than (?:you |i |we )?(?:would |'d )?expect\\w*|\\bpain\\b.{0,30}\\b(?:much worse|out of proportion)\\b",
+    "\\b(?:cut|wound|gash|graze|bite)s?\\b.{0,60}\\b(?:high temperature|high fever|fever|shiver\\w*)\\b.{0,60}\\b(?:muscle|tired\\w*|headache)"
    ]
   },
   {
    "id": "burn",
    "level": "emergency",
-   "label": "A burn that is large or deep, on the face or genitals, or from a chemical or electricity",
+   "group": "injury",
+   "label": "A burn that is large or deep, on the face or genitals, or from electricity, or any acid or chemical on the skin or in the eyes",
    "find": [
     "\\b(?:burn(?:t|ed)?|scald(?:ed)?)\\b.{0,40}\\b(?:large|deep|huge|acid|bleach|chemicals?|electric\\w*|face|eyes?|genitals?|groin|bottom|charred|white)\\b",
-    "\\b(?:large|deep|huge|chemical|acid|electric\\w*)\\W+(?:\\w+\\W+){0,1}(?:burn|scald)s?\\b"
+    "\\b(?:large|deep|huge|chemical|acid|electric\\w*)\\W+(?:\\w+\\W+){0,1}(?:burn|scald)s?\\b",
+    "\\b(?:acid|bleach|chemicals?)\\b.{0,30}\\b(?:on|in|into|over|splash\\w*)\\b.{0,20}\\b(?:skin|eyes?|face|hands?|arms?|legs?)\\b"
+   ]
+  },
+  {
+   "id": "wound",
+   "level": "emergency",
+   "group": "injury",
+   "label": "A cut or wound that will not stop bleeding, is large or deep, has something stuck in it, or has gone numb",
+   "keeps_negation": true,
+   "find": [
+    "(?:not|n't|cannot|won't|unable to|can't)\\W+(?:\\w+\\W+){0,3}(?:stop\\w*|control\\w*|slow\\w*)\\W+(?:\\w+\\W+){0,2}(?:bleed\\w*|blood)|\\bbleed\\w*\\W+(?:\\w+\\W+){0,3}(?:not|n't|won't|never)\\W+(?:\\w+\\W+){0,1}(?:stop\\w*|slow\\w*)",
+    "\\bblood\\b.{0,40}\\b(?:spurt\\w*|pumping|pouring|gushing)|\\b(?:spurt\\w*|pouring|gushing)\\b.{0,20}\\bblood|\\b(?:heavy|severe|heavily) bleed\\w*|\\bbleeding (?:heavily|a lot|badly)",
+    "\\b(?:cut|wound|gash|graze|bite)s?\\b\\W+(?:\\w+\\W+){0,4}(?:large|deep|huge|gaping|wide open)\\b|\\b(?:large|deep|huge|gaping|bad)\\W+(?:\\w+\\W+){0,1}\\b(?:cut|wound|gash|graze|bite)s?\\b",
+    "\\b(?:los\\w+|lost|no|loss of) (?:the |all |any )?feeling\\b.{0,40}\\b(?:cut|wound)|\\b(?:cut|wound)\\b.{0,60}\\b(?:numb\\w*|(?:no|lost|loss of|losing) feeling|(?:can't|cannot|trouble) mov\\w+)",
+    "\\b(?:something|glass|metal|splinter|nail|object)\\b.{0,25}\\bstuck\\b|\\bstuck in\\W+(?:\\w+\\W+){0,2}(?:cut|wound)"
+   ]
+  },
+  {
+   "id": "heart",
+   "level": "emergency",
+   "label": "Chest pain, or a fast, pounding or uneven heartbeat",
+   "find": [
+    "\\bchest\\W+(?:\\w+\\W+){0,2}(?:pain\\w*|hurt\\w*|pressure)|\\bpain\\W+(?:\\w+\\W+){0,3}chest\\b",
+    "\\b(?:fast|rapid|racing|pounding|irregular|uneven)\\W+(?:\\w+\\W+){0,1}(?:heart\\w*|pulse)|\\bheart\\w*\\b.{0,25}\\b(?:pounding|racing|very fast|fluttering|missing a beat|skipping)"
+   ]
+  },
+  {
+   "id": "heatstroke",
+   "level": "emergency",
+   "group": "injury",
+   "label": "Very hot after being in the heat, or hot skin that is not sweating",
+   "find": [
+    "\\bvery (?:high temperature|hot)\\b.{0,60}\\b(?:heat|sun|heatwave)\\b|\\bheat ?stroke\\b",
+    "\\b(?:hot (?:\\w+ )?skin|skin\\b.{0,20}\\bhot)\\b.{0,30}(?:not|n't|no|without)\\W+(?:\\w+\\W+){0,1}sweat\\w*"
+   ]
+  },
+  {
+   "id": "frostbite",
+   "level": "emergency",
+   "group": "injury",
+   "label": "Hard, frozen, numb or blistered skin after being very cold",
+   "find": [
+    "\\bfrost ?bit\\w*|\\bfrozen\\W+(?:\\w+\\W+){0,2}(?:skin|fingers?|toes?|hands?|feet|nose|ears?)|\\b(?:skin|fingers?|toes?|hands?|feet)\\W+(?:\\w+\\W+){0,3}frozen",
+    "\\b(?:numb\\w*|loss of feeling|no feeling|lost feeling|blister\\w*)\\b.{0,80}\\b(?:cold|snow|ice|freezing)\\b|\\b(?:snow|ice|freezing|very cold)\\b.{0,80}\\b(?:numb\\w*|loss of feeling|no feeling|lost feeling|blister\\w*)\\b"
+   ]
+  },
+  {
+   "id": "venom",
+   "level": "emergency",
+   "group": "injury",
+   "label": "A snake bite, or a sea creature sting with severe swelling or vomiting",
+   "find": [
+    "\\b(?:snake|viper|adder|cobra|krait)s?\\b.{0,40}\\b(?:bit\\w*|fang\\w*)|\\bbit\\w*\\b.{0,30}\\b(?:snake|viper|adder|cobra|krait)\\b",
+    "\\bsevere swelling\\b.{0,60}\\b(?:sting|stung|bite|bitten)|\\b(?:jellyfish|sea creature|stingray|man.of.war)\\b.{0,60}\\b(?:vomit\\w*|being sick|severe)|\\bvomit\\w*\\b.{0,40}\\bjellyfish"
+   ]
+  },
+  {
+   "id": "pustules",
+   "level": "emergency",
+   "label": "Skin that quickly turns red with pus-filled bumps that join together, or pus-filled bumps on the fingers, toes or feet",
+   "find": [
+    "\\b(?:pus.filled|pustul\\w*)\\b.{0,60}\\b(?:join\\w*|merg\\w*|all over)|\\bpus.filled bumps\\b.{0,40}\\b(?:tips|fingers?|toes?)|\\b(?:fingers?|toes?|feet|soles|palms)\\b.{0,60}\\b(?:pus.filled|filled with pus|pustul\\w*)"
    ]
   },
   {
@@ -137,7 +203,10 @@ const RULES = {
     "(?:redness|red area|red skin)\\b.{0,30}\\bspread\\w*|spread\\w*\\W+(?:\\w+\\W+){0,2}redness|\\bseptic\\b|\\binfected\\b",
     "\\bdehydrat\\w*|\\bfewer wet nappies|swollen glands|\\bswelling under\\W+(?:\\w+\\W+){0,2}skin|(?:not able|unable) to (?:wee|pee|urinate)|(?:can't|cannot) (?:wee|pee|urinate)",
     "(?:red|redness|swell\\w*)\\b.{0,30}\\b(?:painful|sore|tender)\\b.{0,30}\\b(?:hot|warm)\\b",
-    "\\bdischarge\\b.{0,30}\\bskin|\\bskin\\b.{0,30}\\bdischarge|\\b(?:cut|wound|scratch|bite|graze)\\b.{0,40}\\b(?:painful|swollen|red|warm|hot)\\b"
+    "\\bdischarge\\b.{0,30}\\bskin|\\bskin\\b.{0,30}\\bdischarge|\\b(?:cut|wound|scratch|bite|graze)\\b.{0,40}\\b(?:painful|swollen|red|warm|hot)\\b",
+    "\\bboils?\\b.{0,25}\\bface\\b|\\bface\\b.{0,25}\\bboils?\\b",
+    "\\b(?:cut|wound)\\b.{0,30}\\b(?:larger|bigger|longer|wider) than\\b|\\bdirt\\w*\\b.{0,30}\\b(?:cut|wound)|\\b(?:cut|wound)\\b.{0,40}\\bdirt\\w*",
+    "\\bbites?\\b.{0,40}\\b(?:smell\\w*|leak\\w*|fluid)|\\bfluid\\b.{0,30}\\b(?:bite|wound|cut)\\b|\\b(?:person|human|dog|cat|animal|child|someone)\\b.{0,15}\\bbit\\b|\\bbitten by (?:a |an |my |the )?(?:person|human|dog|cat|animal|child|someone|bat|monkey)"
    ]
   },
   {
@@ -165,7 +234,19 @@ const RULES = {
     "\\bpeel\\w*\\W+(?:\\w+\\W+){0,1}skin|skin\\W+(?:\\w+\\W+){0,4}peel\\w*",
     "\\b(?:rash|hives|redness|spots)\\b.{0,25}\\bspread\\w*|\\bspread\\w*\\W+(?:\\w+\\W+){0,2}(?:rash|hives)|\\b(?:rash|hives|spots)\\b.{0,40}\\b(?:all over|whole body|most of|everywhere|[5-9]\\d ?%)",
     "\\b(?:rash|hives|chickenpox|shingles|measles|bite|sting|stung)\\b.{0,60}\\b(?:vomit\\w*|being sick|throwing up|tummy pain|worse|more unwell)\\b|\\bhives\\b.{0,20}\\b(?:back|keeps?|return\\w*)",
-    "\\b(?:measles|very unwell|suddenly)\\b.{0,30}\\b(?:worse|bigger)\\b|\\bmeasles\\b|\\brash\\b.{0,40}\\b(?:very|really) (?:unwell|ill|poorly)"
+    "\\b(?:measles|very unwell|suddenly)\\b.{0,30}\\b(?:worse|bigger)\\b|\\bmeasles\\b|\\brash\\b.{0,40}\\b(?:very|really) (?:unwell|ill|poorly)",
+    "\\bsunburn\\w*\\b.{0,60}\\b(?:blister\\w*|swollen|swelling|headache|tired|sick|baby|toddler|child)\\b|\\b(?:baby|toddler|child)\\b.{0,40}\\bsunburn\\w*",
+    "\\bblister\\w*\\b.{0,60}\\b(?:no reason|unusual place|genitals?|eyelids?)|\\bseveral blisters\\b",
+    "\\b(?:round|oval|bull'?s.?eye|circular)\\b.{0,20}\\brash|\\btick bite"
+   ]
+  },
+  {
+   "id": "sudden-swelling",
+   "level": "urgent",
+   "label": "Sudden swelling of part of the body, or pain or swelling in one leg",
+   "find": [
+    "\\bsudden\\w*\\b.{0,30}\\b(?:swell\\w*|swollen)|\\b(?:swell\\w*|swollen)\\b.{0,20}\\bsudden\\w*",
+    "\\b(?:swell\\w*|swollen|throbbing|pain\\w*)\\W+(?:\\w+\\W+){0,3}(?:1|one|left|right) (?:leg|calf|thigh)\\b|\\b(?:one|1|my|left|right) (?:leg|calf|thigh)\\W+(?:\\w+\\W+){0,3}(?:swell\\w*|swollen|throbbing)"
    ]
   },
   {
@@ -203,7 +284,9 @@ const RULES = {
     "\\b(?:not|n't|never|without)\\W+(?:\\w+\\W+){0,2}(?:improv\\w*|get\\w* better|work\\w*|help\\w*)\\b",
     "\\b(?:come|came|comes|coming) back\\b|\\b(?:chang\\w*|bec[ao]me|get\\w*|got) worse|\\bspread\\w*\\W+(?:\\w+\\W+){0,3}(?:other parts|elsewhere)",
     "\\b(?:growth|lump|unusual patch)\\b",
-    "\\b(?:swelling|swollen)\\b.{0,30}\\b(?:neck|armpit|groin|scalp)\\b|\\bscalp\\b.{0,20}\\b(?:red|swollen)|\\bstill\\b.{0,60}\\b(?:weeks|months)\\b|\\bsandpaper|\\bstrawberry"
+    "\\b(?:swelling|swollen)\\b.{0,30}\\b(?:neck|armpit|groin|scalp)\\b|\\bscalp\\b.{0,20}\\b(?:red|swollen)|\\bstill\\b.{0,60}\\b(?:weeks|months)\\b|\\bsandpaper|\\bstrawberry",
+    "\\bboils\\b|\\bcarbuncle\\b",
+    "\\bcrust\\w*\\b.{0,20}\\brash|\\brash\\b.{0,20}\\bcrust\\w*"
    ]
   }
  ],

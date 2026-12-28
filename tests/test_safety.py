@@ -32,6 +32,15 @@ class Cases(unittest.TestCase):
                      "I had a fit of giggles, just dry elbows", "I got a sunburn on my shoulders", "My lips are dry and chapped"):
             self.assertEqual(check_description(text)[0], "none", text)
 
+    def test_everyday_sentences_raise_no_alarm(self):
+        for text in ("I cut down on sugar and my skin is better", "Cold weather makes my hands dry and cracked",
+                     "I had a small paper cut last week and it healed", "My dog licks my hand and it gets itchy",
+                     "I love hot baths without sweating much", "My heart sank when I saw the spot on my chin",
+                     "My new face cream has a chemical smell", "I went skiing in the snow and my cheeks are red and dry",
+                     "My shoes rub and gave me one blister on my heel", "A snake-shaped birthmark I have had since birth",
+                     "My chest has a few small spots", "An itchy bump on my left leg from a mosquito", "My feet are cold at night"):
+            self.assertEqual(check_description(text)[0], "none", text)
+
     def test_denied_signs_do_not_count(self):
         self.assertEqual(check_description("No fever. I am not having trouble breathing.")[0], "none")
 

@@ -13,7 +13,7 @@ let result = null, isSample = false;
 $("notice").textContent = RULES.notice;
 RULES.signs.forEach((sign) => {
   const box = el("input", { type: "checkbox", value: sign.id, id: `sign-${sign.id}` });
-  $(sign.level === "emergency" ? "signs-emergency" : "signs-other").append(el("label", {}, box, el("span", {}, sign.label)));
+  $(sign.group === "injury" ? "signs-injury" : sign.level === "emergency" ? "signs-emergency" : "signs-other").append(el("label", {}, box, el("span", {}, sign.label)));
 });
 const ticked = () => [...document.querySelectorAll("#step-1 input:checked")].map((box) => box.value);
 
